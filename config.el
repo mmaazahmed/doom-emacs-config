@@ -101,6 +101,7 @@
 ;; ;; Add hooks to change theme on entering/exiting visual mode
 ;; (add-hook 'evil-visual-state-entry-hook 'my/evil-visual-mode-hook)
 ;; (add-hook 'evil-normal-state-entry-hook 'my/evil-normal-mode-hook)
+;; ( &optional ARG)
 (after! evil
   ;; Define \ as a prefix key in Normal mode
   (define-prefix-command 'my-backslash-prefix)
@@ -110,6 +111,8 @@
   (define-key my-backslash-prefix (kbd "a") 'execute-extended-command) ;; \ a for M-x
   (define-key my-backslash-prefix (kbd "b") 'switch-to-buffer)         ;; \ b for buffer switch
   (define-key my-backslash-prefix (kbd "r") 'evil-redo)         ;; \ b for buffer switch
+  (define-key my-backslash-prefix (kbd "f") 'beginning-of-defun)         ;; \ b for buffer switch
+  (define-key my-backslash-prefix (kbd "F") 'end-of-defun)         ;; \ b for buffer switch
 
   (define-key my-backslash-prefix (kbd "t") '+toggle-vterm)         ;; \ b for buffer switch
   (define-key my-backslash-prefix (kbd "o") 'better-jumper-jump-backward)         ;; \ b for buffer switch
@@ -174,7 +177,8 @@
     (add-hook 'evil-insert-state-exit-hook 'exit-insert-state)
     (add-hook 'evil-visual-state-exit-hook 'exit-visual-state)
     (add-hook 'evil-operator-state-exit-hook 'exit-operator-state)
-    (set-face-background 'default "unspecified-bg" (selected-frame))))
+    (set-face-background 'default "unspecified-bg" (selected-frame))
+    ))
 (add-hook 'window-setup-hook 'on-after-init)
 
 ;; fx cursor in terminal
@@ -184,8 +188,8 @@
 
 
 ;; --- for transparent in guii--
-;; (set-frame-parameter nil 'alpha-background 36)
-;; (add-to-list 'default-frame-alist '(alpha-background . 36))
+(set-frame-parameter nil 'alpha-background 36)
+(add-to-list 'default-frame-alist '(alpha-background . 36))
 
 ;; (add-to-list 'treesit-language-source-alist
 ;;              '(html "https://github.com/tree-sitter/tree-sitter-html.git"))
@@ -209,7 +213,9 @@
   :hook ((typescript-mode . lsp-deferred)
          (tsx-mode . lsp-deferred))
   :custom
-  (lsp-headerline-breadcrumb-enable nil)
+  (setq lsp-headerline-breadcrumb-enable t)
+  (setq lsp-headerline-breadcrumb-enable-symbol-numbers t)
+  (setq lsp-headerline-breadcrumb-mode t)
   :bind
   (("C-c l d" . lsp-describe-session)
    ("C-c l r" . lsp-rename)
@@ -218,9 +224,12 @@
 
 (use-package typescript-mode
   :ensure t
-  :mode ("\\.ts\\'")
+  :mode (("\\.ts\\'" . typescript-mode)
+         ("\\.js\\'" . typescript-mode))
   :hook ((typescript-mode . flycheck-mode)
          (typescript-mode . eldoc-mode)
+         (typescript-mode . tree-sitter-hl-mode)
+         (typescript-mode . writeroom-mode)
          (typescript-mode . smartparens-mode))
   :custom
   (typescript-indent-level 2)
@@ -233,7 +242,7 @@
          (tsx-ts-mode . flycheck-mode)
          (tsx-ts-mode . smartparens-mode))
   :custom
-  (lsp-headerline-breadcrumb-enable nil)
+  (lsp-headerline-breadcrumb-enable t)
   :delight "tsx-ts")
 
 (use-package vterm
@@ -251,16 +260,93 @@
   (require 'smartparens-config)
   (add-hook 'typescript-mode-hook #'smartparens-mode))
 
-;; Enable Tree-sitter for TypeScript
-(use-package tree-sitter
-  :ensure t
-  :hook (typescript-mode . tree-sitter-mode))
 
-(use-package tree-sitter-langs
-  :ensure t
-  :after tree-sitter)
 
-(tree-sitter-require 'typescript)
+(after! tree-sitter
+  (add-to-list 'tree-sitter-major-mode-language-alist '(typescript-ts-mode . typescript))
+  (add-to-list 'tree-sitter-major-mode-language-alist '(tsx-ts-mode . tsx)))
+;; ;; Enable Tree-sitter for TypeScript
+;; (use-package tree-sitter
+;;   :ensure t
+;;   :hook (typescript-mode . tree-sitter-mode))
+
+;; (use-package tree-sitter-langs
+;;   :ensure t
+;;   :after tree-sitter)
+
+;; (tree-sitter-require 'typescript)
+
+;; (use-package treesit
+;;       :mode (("\\.tsx\\'" . tsx-ts-mode)
+;;              ("\\.js\\'"  . typescript-mode)
+;;              ("\\.mjs\\'" . typescript-mode)
+;;              ("\\.mts\\'" . typescript-mode)
+;;              ("\\.cjs\\'" . typescript-mode)
+;;              ("\\.ts\\'"  . typescript-mode)
+;;              ("\\.jsx\\'" . tsx-ts-mode)
+;;              ("\\.json\\'" .  json-ts-mode)
+;;              ("\\.Dockerfile\\'" . dockerfile-ts-mode)
+;;              ("\\.prisma\\'" . prisma-ts-mode)
+;;              ;; More modes defined here...
+;;              )
+;;       :preface
+;;       (defun os/setup-install-grammars ()
+;;         "Install Tree-sitter grammars if they are absent."
+;;         (interactive)
+;;         (dolist (grammar
+;;                  '((css . ("https://github.com/tree-sitter/tree-sitter-css" "v0.20.0"))
+;;                    (bash "https://github.com/tree-sitter/tree-sitter-bash")
+;;                    (html . ("https://github.com/tree-sitter/tree-sitter-html" "v0.20.1"))
+;;                    (javascript . ("https://github.com/tree-sitter/tree-sitter-javascript" "v0.21.2" "src"))
+;;                    (json . ("https://github.com/tree-sitter/tree-sitter-json" "v0.20.2"))
+;;                    (python . ("https://github.com/tree-sitter/tree-sitter-python" "v0.20.4"))
+;;                    (go "https://github.com/tree-sitter/tree-sitter-go" "v0.20.0")
+;;                    (markdown "https://github.com/ikatyang/tree-sitter-markdown")
+;;                    (make "https://github.com/alemuller/tree-sitter-make")
+;;                    (elisp "https://github.com/Wilfred/tree-sitter-elisp")
+;;                    (cmake "https://github.com/uyha/tree-sitter-cmake")
+;;                    (c "https://github.com/tree-sitter/tree-sitter-c")
+;;                    (cpp "https://github.com/tree-sitter/tree-sitter-cpp")
+;;                    (toml "https://github.com/tree-sitter/tree-sitter-toml")
+;;                    (tsx . ("https://github.com/tree-sitter/tree-sitter-typescript" "v0.20.3" "tsx/src"))
+;;                    (typescript . ("https://github.com/tree-sitter/tree-sitter-typescript" "v0.20.3" "typescript/src"))
+;;                    (yaml . ("https://github.com/ikatyang/tree-sitter-yaml" "v0.5.0"))
+;;                    (prisma "https://github.com/victorhqc/tree-sitter-prisma")))
+;;           (add-to-list 'treesit-language-source-alist grammar)
+;;           ;; Only install `grammar' if we don't already have it
+;;           ;; installed. However, if you want to *update* a grammar then
+;;           ;; this obviously prevents that from happening.
+;;           (unless (treesit-language-available-p (car grammar))
+;;             (treesit-install-language-grammar (car grammar)))))
+
+;;       ;; Optional, but recommended. Tree-sitter enabled major modes are
+;;       ;; distinct from their ordinary counterparts.
+;;       ;;
+;;       ;; You can remap major modes with `major-mode-remap-alist'. Note
+;;       ;; that this does *not* extend to hooks! Make sure you migrate them
+;;       ;; also
+;;       (dolist (mapping
+;;                '((python-mode . python-ts-mode)
+;;                  (css-mode . css-ts-mode)
+;;                  (typescript-mode . typescript-mode)
+;;                  (js-mode . typescript-mode)
+;;                  (js2-mode . typescript-mode)
+;;                  (c-mode . c-ts-mode)
+;;                  (c++-mode . c++-ts-mode)
+;;                  (c-or-c++-mode . c-or-c++-ts-mode)
+;;                  (bash-mode . bash-ts-mode)
+;;                  (css-mode . css-ts-mode)
+;;                  (json-mode . json-ts-mode)
+;;                  (js-json-mode . json-ts-mode)
+;;                  (sh-mode . bash-ts-mode)
+;;                  (sh-base-mode . bash-ts-mode)))
+;;         (add-to-list 'major-mode-remap-alist mapping))
+;;       :config
+;;       (os/setup-install-grammars))
+
+
+
+
 
 (use-package lsp-ui
   :ensure t
@@ -503,14 +589,16 @@
 
 ;;custom macros
 
-(defalias 'local-spoof-link
-   (kmacro "p 0 f s x f / l l v e e e e e e e c l o c a l h s <backspace> o s t : 8 0 8 3 <escape> / h t t p s <return> e x e l v e e e e e e e c l o c a l h p <backspace> o s t : 3 0 0 0 <escape> 0 y y"))
+;; (defalias 'local-spoof-link
+;;    (kmacro "p 0 f s x f / l l v e e e e e e e c l o c a l h s <backspace> o s t : 8 0 8 3 <escape> / h t t p s <return> e x e l v e e e e e e e c l o c a l h p <backspace> o s t : 3 0 0 0 <escape> 0 y y"))
 
+(defalias 'spoofy
+   (kmacro "p ^ f s x f c c / \\ / RET l o c a l h o s t : 8 0 8 3 M-[ 2 7 u / h t t p s RET f s x e w c / ? RET l o c a l h o s t : 3 0 0 0 M-[ 2 7 u ^ d d"))
 
 ;;maps for macros
 (map! :leader
       :desc "local spoofed link"
-      "m s" #'local-spoof-link)
+      "m s" #'spoofy)
 
 (use-package forge
   :after magit)
@@ -531,6 +619,20 @@
 ;; (setenv "OPENROUTER_API_KEY"
 ;;         (let ((auth (car (auth-source-search :host "openrouter" :require '(:secret)))))
 ;;           (funcall (plist-get auth :secret))))
+;; (use-package! aidermacs
+;;   :bind (("C-c a" . aidermacs-transient-menu))
+;;   :config
+;;   ;; Load API key securely from auth-source
+;;   (require 'auth-source)
+;;   (setenv "AIDER_API_KEY"
+;;           (let ((auth (car (auth-source-search :host "deepseek" :require '(:secret)))))
+;;             (when auth
+;;               (funcall (plist-get auth :secret)))))
+
+;;   :custom
+;;   (aidermacs-default-model "deepseek/deepseek-reasoner")
+;;   (aidermacs-default-chat-mode 'architect))
+
 (use-package! aidermacs
   :bind (("C-c a" . aidermacs-transient-menu))
   :config
@@ -542,8 +644,61 @@
               (funcall (plist-get auth :secret)))))
 
   :custom
+  ;; Default model (can be changed dynamically)
   (aidermacs-default-model "deepseek/deepseek-reasoner")
   (aidermacs-default-chat-mode 'architect))
+
+;; List of available models
+(defvar my-aidermacs-models
+  '("deepseek/deepseek-reasoner"
+    "deepseek/deepseek-chat")
+  "List of AiderMacs models to choose from.")
+
+;; Function to pick a model dynamically
+(defun aidermacs-choose-model ()
+  "Prompt to select a model for AiderMacs."
+  (interactive)
+  (let ((model (completing-read "Choose model: " my-aidermacs-models nil t)))
+    (setq aidermacs-default-model model)
+    (message "AiderMacs model set to: %s" model)))
+
+;; Optional: bind the model switcher to a key
+(global-set-key (kbd "C-c m") #'aidermacs-choose-model)
+
+
+(after! writeroom-mode
+  ;; Don't hide the modeline in Zen Mode
+  (setq writeroom-mode-line t))
+
+
+;; (use-package! mermaid-mode
+;;   :mode ("\\.mmd\\'" "\\.mermaid\\'"))
+
+;; (add-hook 'mermaid-mode-hook
+;;           (lambda ()
+;;             (add-hook 'after-save-hook #'mermaid-compile nil t)))
+
+
+(use-package! mermaid-mode
+  :mode ("\\.mmd\\'" "\\.mermaid\\'")
+  :hook (mermaid-mode . (lambda ()
+                          (add-hook 'after-save-hook #'mermaid-compile nil t))))
+(defvar my/mermaid-output-scale 2
+  "Scale factor for Mermaid CLI output images.")
+
+(defun my/mermaid-compile-file-silent (file)
+  "Run mmdc without showing a compilation buffer, with higher resolution."
+  (let ((output (concat (file-name-sans-extension file) ".png")))
+    (start-process "mermaid-cli" nil
+                   "mmdc"
+                   "-i" file
+                   "-o" output
+                   "-s" (number-to-string my/mermaid-output-scale))))
+
+
+(advice-add 'mermaid-compile-file :override #'my/mermaid-compile-file-silent)
+
+
 (map! :leader
       "H" (lookup-key doom-leader-map (kbd "h")))
 
@@ -565,3 +720,30 @@
 (after! treemacs
   (evil-define-key 'treemacs treemacs-mode-map (kbd "s-p") #'+treemacs/toggle)
 )
+
+(setenv "PATH" (concat "/opt/homebrew/bin:" (getenv "PATH")))
+(setq exec-path (append '("/opt/homebrew/bin") exec-path))
+(setq format-sql-region "pg_format")
+
+(use-package magit
+  :bind ("C-x g" . magit-status)
+  :custom
+  (magit-git-executable "/opt/homebrew/bin/git"))
+
+;; ~/.doom.d/config.el
+(after! lsp-mode
+  ;; Avoid accidentally adding nested/random workspace folders
+  (setq lsp-auto-guess-root nil
+        lsp-keep-workspace-alive nil)
+
+  ;; Optional: less noisy multi-root behavior
+  (setq lsp-restart 'auto-restart))
+
+(require 'acp)
+(require 'agent-shell)
+
+
+(setq agent-shell-anthropic-claude-environment
+      (agent-shell-make-environment-variables
+       "ANTHROPIC_API_KEY" (auth-source-pass-get 'secret "anthropic-api-key")
+       "HTTPS_PROXY" "http://proxy.example.com:8080"))

@@ -64,4 +64,10 @@
 (package! prisma-mode :recipe (:host github :repo "pimeys/emacs-prisma-mode" :branch "main"))
 (package! ultra-scroll
   :recipe (:host github :repo "jdtsmith/ultra-scroll"))
+(package! solaire-mode :disable t)
 (package! aidermacs)
+(package! handlebars-mode)
+
+(package! shell-maker)
+(package! acp)
+(package! agent-shell)
