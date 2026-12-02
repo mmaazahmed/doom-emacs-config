@@ -88,7 +88,8 @@
 
   ;; /home/mmaazahmed/.emacs.d/.local/straight/build-29.4/tree-sitter-langs/bin:
 (setq auth-sources '("~/.authinfo"))
-(add-hook 'window-setup-hook #'doom-big-font-mode)
+(when (display-graphic-p)
+  (add-hook 'window-setup-hook #'doom-big-font-mode))
 (setq doom-theme 'doom-monokai-pro)
 ;; Function to switch to doom-pine theme in visual mode
 ;; (defun my/evil-visual-mode-hook ()
@@ -207,64 +208,17 @@
   (setq key-chord-two-keys-delay 0.2)
   ;; Map 'jk' to escape
   (key-chord-define-global "jk" 'evil-normal-state))
-(use-package lsp-mode
-  :ensure t
-  :commands (lsp lsp-deferred)
-  :hook ((typescript-mode . lsp-deferred)
-         (tsx-mode . lsp-deferred))
-  :custom
-  (setq lsp-headerline-breadcrumb-enable t)
-  (setq lsp-headerline-breadcrumb-enable-symbol-numbers t)
-  (setq lsp-headerline-breadcrumb-mode t)
-  :bind
-  (("C-c l d" . lsp-describe-session)
-   ("C-c l r" . lsp-rename)
-   ("C-c l f" . lsp-format-buffer)
-   ("C-c l a" . lsp-execute-code-action)))
+(map! "C-c l d" #'lsp-describe-session
+      "C-c l r" #'lsp-rename
+      "C-c l f" #'lsp-format-buffer
+      "C-c l a" #'lsp-execute-code-action)
 
-(use-package typescript-mode
-  :ensure t
-  :mode (("\\.ts\\'" . typescript-mode)
-         ("\\.js\\'" . typescript-mode))
-  :hook ((typescript-mode . flycheck-mode)
-         (typescript-mode . eldoc-mode)
-         (typescript-mode . tree-sitter-hl-mode)
-         (typescript-mode . writeroom-mode)
-         (typescript-mode . smartparens-mode))
-  :custom
-  (typescript-indent-level 2)
-  :delight "ts")
+;; TypeScript/TSX: Doom's (javascript +lsp +tree-sitter) sets up modes, LSP and highlighting
+(setq typescript-ts-mode-indent-offset 2)
 
-(use-package tsx-ts-mode
-  :ensure nil  ; It's a built-in mode if tree-sitter is enabled in Emacs
-  :mode ("\\.tsx\\'")  ; Use only for .tsx files
-  :hook ((tsx-ts-mode . lsp-deferred)
-         (tsx-ts-mode . flycheck-mode)
-         (tsx-ts-mode . smartparens-mode))
-  :custom
-  (lsp-headerline-breadcrumb-enable t)
-  :delight "tsx-ts")
+(after! flycheck
+  (setq flycheck-disabled-checkers '(typescript-tslint)))
 
-(use-package vterm
-  :load-path "~/emacs-libvterm/build"
-  :commands vterm)
-(use-package flycheck
-  :ensure t
-  :hook (typescript-mode . flycheck-mode)
-  :custom
-  (flycheck-disabled-checkers '(typescript-tslint)))
-
-(use-package smartparens
-  :ensure t
-  :config
-  (require 'smartparens-config)
-  (add-hook 'typescript-mode-hook #'smartparens-mode))
-
-
-
-(after! tree-sitter
-  (add-to-list 'tree-sitter-major-mode-language-alist '(typescript-ts-mode . typescript))
-  (add-to-list 'tree-sitter-major-mode-language-alist '(tsx-ts-mode . tsx)))
 ;; ;; Enable Tree-sitter for TypeScript
 ;; (use-package tree-sitter
 ;;   :ensure t
@@ -348,18 +302,12 @@
 
 
 
-(use-package lsp-ui
-  :ensure t
-  :commands lsp-ui-mode
-  :hook (lsp-mode . lsp-ui-mode)
-  :custom
-  (lsp-ui-doc-enable t)
-  (lsp-ui-doc-position 'bottom)
-  (lsp-ui-sideline-enable t))
+(after! lsp-ui
+  (setq lsp-ui-doc-enable t
+        lsp-ui-doc-position 'bottom
+        lsp-ui-sideline-enable t))
 
 ;; Enable auto-save-visited-mode for TypeScript files
-(add-hook 'typescript-mode-hook #'auto-save-visited-mode)
-(add-hook 'tsx-ts-mode-hook #'auto-save-visited-mode)
 (setq auto-save-visited-interval 0.5)  ;; Set interval to 0 for immediate saving
 (add-hook 'css-mode-hook 'emmet-mode)
 (add-hook 'html-mode-hook 'emmet-mode)
@@ -730,14 +678,36 @@
   :custom
   (magit-git-executable "/opt/homebrew/bin/git"))
 
-;; ~/.doom.d/config.el
+;; LSP: one server per git repo or worktree, only under ~/le, no huge file watching
 (after! lsp-mode
-  ;; Avoid accidentally adding nested/random workspace folders
-  (setq lsp-auto-guess-root nil
-        lsp-keep-workspace-alive nil)
+  (setq lsp-auto-guess-root t              ; use the git root, never ask
+        lsp-keep-workspace-alive nil       ; stop a server when its last buffer closes
+        lsp-headerline-breadcrumb-enable t
+        lsp-file-watch-threshold 2000)
+  ;; lsp-ts-query's defcustom calls (cl-remove-if #'nil ...), which errors on Emacs 31
+  ;; and stops every LSP client from loading. We don't use it, so skip it.
+  (setq lsp-client-packages (delq 'lsp-ts-query lsp-client-packages))
+  (dolist (dir '("[/\\\\]\\.claude\\'" "[/\\\\][^/\\\\]+\\.worktrees\\'"
+                 "[/\\\\]dist\\'" "[/\\\\]build\\'" "[/\\\\]coverage\\'"))
+    (add-to-list 'lsp-file-watch-ignored-directories dir)))
 
-  ;; Optional: less noisy multi-root behavior
-  (setq lsp-restart 'auto-restart))
+(defadvice! +my/lsp-only-under-le-a (fn &rest args)
+  "Start LSP only for files inside ~/le."
+  :around #'lsp!
+  (when (and buffer-file-name
+             (file-in-directory-p buffer-file-name (expand-file-name "~/le/")))
+    (apply fn args)))
+
+(defadvice! +my/lsp-prefer-own-git-root-a (fn session file-name)
+  "Don't reuse a saved parent folder when the file has its own git root (a worktree)."
+  :around #'lsp-find-session-folder
+  (let ((saved (funcall fn session file-name))
+        (root (locate-dominating-file file-name ".git")))
+    (if (and saved root
+             (not (file-equal-p saved root))
+             (file-in-directory-p root saved))
+        nil
+      saved)))
 
 (require 'acp)
 (require 'agent-shell)

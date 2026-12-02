@@ -49,8 +49,6 @@
 ;; ...Or *all* packages (NOT RECOMMENDED; will likely break things)
 ;; (unpin! t)
 (package! forge)
-(package! lsp-mode)
-(package! typescript-mode)
 ;; (package! tree-sitter-languages)
 ;; (package! typescript)
 ;; (package! evil-escape :disable t)
